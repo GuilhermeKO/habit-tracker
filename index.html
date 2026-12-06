@@ -26,6 +26,10 @@
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.5 2.5L16 9.5"/></svg>
       <span>Today</span>
     </button>
+    <button class="tab" data-action="nav" data-view="calendar">
+      <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+      <span>Calendar</span>
+    </button>
     <button class="tab" data-action="nav" data-view="stats">
       <svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>
       <span>Insights</span>
@@ -56,6 +60,10 @@
         </div>
         <p class="hint">Do: track the days you did it. Avoid: count the days without it.</p>
       </fieldset>
+      <label class="field">
+        <span id="goal-label">Goal</span>
+        <input name="goal" type="number" inputmode="numeric" min="1" autocomplete="off">
+      </label>
       <fieldset class="field">
         <legend>Color</legend>
         <div class="swatches" id="swatches"></div>

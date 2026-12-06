@@ -5,10 +5,11 @@ const COLORS = ['#7c5cff', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899'
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const HEATMAP_WEEKS = 18;
 const TREND_WEEKS = 12;
-const TITLES = { today: 'Today', stats: 'Insights', settings: 'Settings' };
+const TITLES = { today: 'Today', calendar: 'Calendar', stats: 'Insights', settings: 'Settings' };
 
 const longFormat = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 const shortFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
 
 const icons = {
   chevronLeft: '<svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>',
@@ -21,6 +22,8 @@ const state = {
   view: new URLSearchParams(location.search).get('view') ?? 'today',
   today: todayKey(),
   date: todayKey(),
+  month: todayKey().slice(0, 7),
+  calendarHabit: 'all',
   editingId: null,
   subscription: null,
 };
@@ -139,9 +142,11 @@ function computeStats(habit) {
   const counted = days.at(-1)?.value === undefined ? days.slice(0, -1) : days;
   let run = 0;
   let best = 0;
+  let goalsReached = 0;
   for (const day of counted) {
     run = isGood(day.value) ? run + 1 : 0;
     best = Math.max(best, run);
+    if (habit.goal && run === habit.goal) goalsReached++;
   }
 
   const recent = counted.slice(-30);
@@ -151,6 +156,7 @@ function computeStats(habit) {
     days,
     current: run,
     best,
+    goalsReached,
     hits: days.filter((d) => d.value === true).length,
     week: days.filter((d) => d.key >= monday && d.value === true).length,
     last30: days.slice(-30).filter((d) => d.value === true).length,
@@ -178,10 +184,32 @@ function weekdaySeries(days) {
   return counts;
 }
 
+function goalProgress(habit, stats) {
+  if (!habit.goal) return null;
+  const value = habit.type === 'do' ? stats.week : stats.current;
+  const reached = value >= habit.goal;
+  const text = habit.type === 'do'
+    ? `${Math.min(value, habit.goal)} of ${habit.goal} days this week`
+    : `${Math.min(value, habit.goal)} of ${plural(habit.goal, 'day')} in a row`;
+  return { pct: Math.min(value / habit.goal, 1), reached, text: reached ? `Goal reached · ${text}` : text };
+}
+
+function cellStatus(habit, key, start) {
+  const value = getValue(habit.id, key);
+  if (key < start || value === undefined) return 'blank';
+  if (habit.type === 'do') return value ? 'hit' : 'miss';
+  return value ? 'slip' : 'hit';
+}
+
+function shiftMonth(month, n) {
+  const [y, m] = month.split('-').map(Number);
+  return toKey(new Date(y, m - 1 + n, 1)).slice(0, 7);
+}
+
 function render() {
   titleEl.textContent = TITLES[state.view];
   document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.view === state.view));
-  const renderers = { today: renderToday, stats: renderStats, settings: renderSettings };
+  const renderers = { today: renderToday, calendar: renderCalendar, stats: renderStats, settings: renderSettings };
   viewEl.innerHTML = renderers[state.view]();
 }
 
@@ -243,6 +271,7 @@ function renderHabitCard(habit) {
   const sub = habit.type === 'do'
     ? `${stats.last30} in the last 30 days`
     : `Best streak: ${plural(stats.best, 'day')}`;
+  const goal = goalProgress(habit, stats);
   return `
     <article class="card habit-card" style="--c:${habit.color}">
       <div class="habit-head">
@@ -253,6 +282,7 @@ function renderHabitCard(habit) {
         </div>
         <div class="metric"><strong>${metric.n}</strong><span>${metric.label}</span></div>
       </div>
+      ${goal ? renderGoal(goal) : ''}
       <div class="choices">
         ${options.map((o) => `
           <button class="choice ${o.tone} ${value === o.value ? 'selected' : ''}" data-action="log" data-id="${habit.id}" data-value="${o.value}">
@@ -272,27 +302,100 @@ function renderHeatmap(habit, start) {
       cells += '<i class="cell future"></i>';
       continue;
     }
-    const value = getValue(habit.id, key);
-    let cls = 'blank';
-    if (key >= start && value !== undefined) {
-      cls = habit.type === 'do' ? (value ? 'hit' : 'miss') : (value ? 'slip' : 'hit');
-    }
-    cells += `<i class="cell ${cls}${key === today ? ' today' : ''}"></i>`;
+    cells += `<i class="cell ${cellStatus(habit, key, start)}${key === today ? ' today' : ''}"></i>`;
   }
   return `<div class="heatmap" style="--weeks:${HEATMAP_WEEKS}">${cells}</div>`;
 }
 
-function renderBars(values, labels, tone, highlightLast = false) {
-  const max = Math.max(1, ...values);
+function renderGoal(goal) {
+  return `
+    <div class="goal ${goal.reached ? 'reached' : ''}">
+      <div class="goal-track"><div class="goal-fill" style="width:${goal.pct * 100}%"></div></div>
+      <span>${goal.text}</span>
+    </div>`;
+}
+
+function renderBars(values, labels, tone, highlightLast = false, goal = null) {
+  const max = Math.max(1, goal ?? 0, ...values);
+  const goalLine = goal ? `<div class="goal-line" style="bottom:${(goal / max) * 100}%"></div>` : '';
   return `
     <div class="bars ${tone}">
       ${values.map((v, i) => `
-        <div class="bar ${highlightLast && i === values.length - 1 ? 'current' : ''}">
+        <div class="bar ${highlightLast && i === values.length - 1 ? 'current' : ''} ${goal && v >= goal ? 'on-goal' : ''}">
           <span class="bar-value">${v || ''}</span>
-          <div class="bar-track"><div class="bar-fill" style="height:${(v / max) * 100}%"></div></div>
+          <div class="bar-track">${goalLine}<div class="bar-fill" style="height:${(v / max) * 100}%"></div></div>
           <span class="bar-label">${labels[i]}</span>
         </div>`).join('')}
     </div>`;
+}
+
+function renderCalendar() {
+  const habits = state.data.habits;
+  if (!habits.length) return emptyState();
+  const selected = habits.find((h) => h.id === state.calendarHabit);
+  const shown = selected ? [selected] : habits;
+  const starts = new Map(shown.map((h) => [h.id, habitStart(h)]));
+  const today = todayKey();
+  const [y, m] = state.month.split('-').map(Number);
+  const first = toKey(new Date(y, m - 1, 1));
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const isCurrentMonth = state.month === today.slice(0, 7);
+
+  let cells = '<span class="cal-pad"></span>'.repeat(weekdayIndex(first));
+  for (let d = 1; d <= daysInMonth; d++) {
+    const key = addDays(first, d - 1);
+    const future = key > today;
+    const classes = ['cal-day', future ? 'future' : '', key === today ? 'today' : ''];
+    let inner = `<span class="cal-num">${d}</span>`;
+    if (selected && !future) {
+      classes.push('single', cellStatus(selected, key, starts.get(selected.id)));
+    } else if (!future) {
+      inner += `<span class="cal-dots">${shown.map((h) => `<i class="cal-dot ${cellStatus(h, key, starts.get(h.id))}" style="--c:${h.color}"></i>`).join('')}</span>`;
+    }
+    cells += `<button class="${classes.join(' ')}" data-action="open-day" data-date="${key}" ${future ? 'disabled' : ''} style="--c:${selected?.color ?? 'var(--accent)'}">${inner}</button>`;
+  }
+
+  const monthEnd = addDays(first, daysInMonth - 1);
+  const summary = shown.map((h) => {
+    let hits = 0;
+    let misses = 0;
+    for (let key = first; key <= monthEnd && key <= today; key = addDays(key, 1)) {
+      const value = getValue(h.id, key);
+      if (value === true) hits++;
+      else if (value === false) misses++;
+    }
+    const text = h.type === 'do'
+      ? `${plural(hits, 'day')} done`
+      : `${plural(misses, 'clean day')} · ${plural(hits, 'slip')}`;
+    return `
+      <div class="list-row static" style="--c:${h.color}">
+        <span class="emoji">${escapeHtml(h.emoji)}</span>
+        <span class="grow">${escapeHtml(h.name)}</span>
+        <span class="muted">${text}</span>
+      </div>`;
+  }).join('');
+
+  return `
+    <div class="chips">
+      <button class="chip ${selected ? '' : 'active'}" data-action="calendar-habit" data-id="all">All</button>
+      ${habits.map((h) => `<button class="chip ${selected?.id === h.id ? 'active' : ''}" data-action="calendar-habit" data-id="${h.id}" style="--c:${h.color}">${escapeHtml(h.emoji)} ${escapeHtml(h.name)}</button>`).join('')}
+    </div>
+    <section class="card calendar">
+      <div class="day-nav">
+        <button class="icon-btn" data-action="prev-month" aria-label="Previous month">${icons.chevronLeft}</button>
+        <div class="day-info"><strong>${monthFormat.format(fromKey(first))}</strong></div>
+        <button class="icon-btn" data-action="next-month" aria-label="Next month" ${isCurrentMonth ? 'disabled' : ''}>${icons.chevronRight}</button>
+      </div>
+      <div class="cal-grid">
+        ${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<span class="cal-head">${d}</span>`).join('')}
+        ${cells}
+      </div>
+      <p class="footnote">Tap a day to edit it.</p>
+    </section>
+    <section class="group">
+      <h2>This month</h2>
+      <div class="panel list">${summary}</div>
+    </section>`;
 }
 
 function renderStats() {
@@ -308,6 +411,12 @@ function renderStatCard(habit) {
     : [[s.current, 'Current streak'], [s.best, 'Best streak'], [s.last30, 'Slips, 30 days'], [s.rate === null ? '–' : `${s.rate}%`, 'Clean, 30 days']];
   const weekly = weeklySeries(habit);
   const tone = isDo ? 'good' : 'bad';
+  const goal = goalProgress(habit, s);
+  if (habit.goal) {
+    kpis.push(isDo
+      ? [`${weekly.values.filter((v) => v >= habit.goal).length}/${TREND_WEEKS}`, 'Weeks on goal']
+      : [s.goalsReached, `Times the ${habit.goal}-day goal was reached`]);
+  }
   return `
     <article class="card stat-card" style="--c:${habit.color}">
       <header class="stat-head">
@@ -315,6 +424,7 @@ function renderStatCard(habit) {
         <h3>${escapeHtml(habit.name)}</h3>
         <span class="badge">${isDo ? 'Do' : 'Avoid'}</span>
       </header>
+      ${goal ? renderGoal(goal) : ''}
       <div class="kpis">
         ${kpis.map(([n, label]) => `<div class="kpi"><strong>${n}</strong><span>${label}</span></div>`).join('')}
       </div>
@@ -326,7 +436,7 @@ function renderStatCard(habit) {
         <span><i class="cell blank"></i>Not logged</span>
       </div>
       <h4>${isDo ? 'Per week' : 'Slips per week'}</h4>
-      ${renderBars(weekly.values, weekly.labels, tone, true)}
+      ${renderBars(weekly.values, weekly.labels, tone, true, isDo ? habit.goal : null)}
       <h4>${isDo ? 'By weekday' : 'Slips by weekday'}</h4>
       ${renderBars(weekdaySeries(s.days), WEEKDAYS, tone)}
     </article>`;
@@ -400,9 +510,19 @@ function openHabitDialog(id) {
   form.elements.namedItem('habitName').value = habit?.name ?? '';
   form.elements.namedItem('emoji').value = habit?.emoji ?? '';
   form.elements.namedItem('type').value = habit?.type ?? 'do';
+  form.elements.namedItem('goal').value = habit?.goal ?? '';
+  updateGoalField();
   renderSwatches(habit?.color ?? COLORS[state.data.habits.length % COLORS.length]);
   document.getElementById('delete-habit').hidden = !habit;
   dialog.showModal();
+}
+
+function updateGoalField() {
+  const isDo = form.elements.namedItem('type').value !== 'avoid';
+  const input = form.elements.namedItem('goal');
+  input.max = isDo ? 7 : 3650;
+  document.getElementById('goal-label').textContent = isDo ? 'Goal: days per week' : 'Goal: days in a row';
+  input.placeholder = isDo ? 'Optional, e.g. 3' : 'Optional, e.g. 30';
 }
 
 function deleteHabit() {
@@ -517,9 +637,33 @@ const actions = {
     }
   },
   log(el) {
+    const habit = state.data.habits.find((h) => h.id === el.dataset.id);
     const value = el.dataset.value === 'true';
-    const current = getValue(el.dataset.id, state.date);
-    setValue(el.dataset.id, state.date, current === value ? undefined : value);
+    const current = getValue(habit.id, state.date);
+    const before = goalProgress(habit, computeStats(habit));
+    setValue(habit.id, state.date, current === value ? undefined : value);
+    const after = goalProgress(habit, computeStats(habit));
+    if (after?.reached && !before?.reached) toast(`🎉 Goal reached: ${habit.name}`);
+    render();
+  },
+  'open-day'(el) {
+    state.date = el.dataset.date;
+    state.view = 'today';
+    render();
+    window.scrollTo(0, 0);
+  },
+  'prev-month'() {
+    state.month = shiftMonth(state.month, -1);
+    render();
+  },
+  'next-month'() {
+    if (state.month < todayKey().slice(0, 7)) {
+      state.month = shiftMonth(state.month, 1);
+      render();
+    }
+  },
+  'calendar-habit'(el) {
+    state.calendarHabit = el.dataset.id;
     render();
   },
   'new-habit'() {
@@ -565,6 +709,10 @@ dialog.addEventListener('click', (event) => {
   if (event.target === dialog) dialog.close();
 });
 
+form.addEventListener('change', (event) => {
+  if (event.target.name === 'type') updateGoalField();
+});
+
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   const fields = new FormData(form);
@@ -574,6 +722,8 @@ form.addEventListener('submit', (event) => {
     type: fields.get('type') === 'avoid' ? 'avoid' : 'do',
     color: fields.get('color') ?? COLORS[0],
   };
+  const goal = parseInt(fields.get('goal'), 10);
+  values.goal = goal > 0 ? Math.min(goal, values.type === 'do' ? 7 : 3650) : null;
   if (!values.name) return;
   const existing = state.data.habits.find((h) => h.id === state.editingId);
   if (existing) Object.assign(existing, values);
