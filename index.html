@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Habits">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+  <title>Habits</title>
+</head>
+<body>
+  <header class="topbar">
+    <h1 id="title">Today</h1>
+  </header>
+
+  <main id="view"></main>
+
+  <nav class="tabbar">
+    <button class="tab" data-action="nav" data-view="today">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.5 2.5L16 9.5"/></svg>
+      <span>Today</span>
+    </button>
+    <button class="tab" data-action="nav" data-view="stats">
+      <svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></svg>
+      <span>Insights</span>
+    </button>
+    <button class="tab" data-action="nav" data-view="settings">
+      <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      <span>Settings</span>
+    </button>
+  </nav>
+
+  <dialog id="habit-dialog">
+    <form id="habit-form">
+      <div class="sheet-handle"></div>
+      <h2 id="dialog-title">New habit</h2>
+      <label class="field">
+        <span>Name</span>
+        <input name="habitName" required maxlength="40" autocomplete="off" placeholder="e.g. Read, Walk">
+      </label>
+      <label class="field">
+        <span>Emoji</span>
+        <input name="emoji" maxlength="8" autocomplete="off" placeholder="📚">
+      </label>
+      <fieldset class="field">
+        <legend>Type</legend>
+        <div class="segmented">
+          <label><input type="radio" name="type" value="do"><span>Do</span></label>
+          <label><input type="radio" name="type" value="avoid"><span>Avoid</span></label>
+        </div>
+        <p class="hint">Do: track the days you did it. Avoid: count the days without it.</p>
+      </fieldset>
+      <fieldset class="field">
+        <legend>Color</legend>
+        <div class="swatches" id="swatches"></div>
+      </fieldset>
+      <div class="dialog-actions">
+        <button type="button" class="btn danger" data-action="delete-habit" id="delete-habit">Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-action="close-dialog">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <input type="file" id="import-input" accept="application/json,.json" hidden>
+  <div id="toast" role="status"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
