@@ -23,3 +23,14 @@ jobs:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
           PUSH_SUBSCRIPTION: ${{ secrets.PUSH_SUBSCRIPTION }}
+
+  # GitHub disables scheduled workflows after 60 days without repo activity.
+  # Re-enabling the workflow through the API resets that timer without a commit.
+  keepalive:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/daily-reminder.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}

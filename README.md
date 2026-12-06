@@ -17,7 +17,7 @@ Data is stored only on the device (localStorage). Use Settings → Export CSV / 
 
 The reminder runs at 00:00 UTC (21:00 in Brasília). Change the cron in `.github/workflows/daily-reminder.yml` to adjust.
 
-GitHub pauses scheduled workflows after 60 days without repo activity; re-enable it in the Actions tab if that happens.
+GitHub pauses scheduled workflows after 60 days without repo activity. The workflow's `keepalive` job re-enables itself through the API on every run to prevent that; if it ever gets paused anyway, re-enable it in the Actions tab.
 
 ## Run locally
 
