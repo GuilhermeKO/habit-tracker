@@ -729,6 +729,20 @@ dialog h2 {
   outline: none;
 }
 
+.field input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  line-height: 46px;
+}
+
+.field input[type="date"]::-webkit-date-and-time-value {
+  text-align: left;
+}
+
 .field input:focus {
   border-color: var(--accent);
 }
@@ -782,6 +796,26 @@ dialog h2 {
   border-radius: 50%;
   background: var(--c);
   transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.swatch.custom {
+  position: relative;
+}
+
+.swatch.custom:not(.set) span {
+  background: conic-gradient(#ef4444, #f59e0b, #84cc16, #06b6d4, #7c5cff, #ec4899, #ef4444);
+}
+
+.swatch .color-picker {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: auto;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
 }
 
 .swatch input:checked + span {

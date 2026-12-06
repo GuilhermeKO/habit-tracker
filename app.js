@@ -2,7 +2,8 @@ import { VAPID_PUBLIC_KEY } from './config.js';
 
 const STORAGE_KEY = 'habit-tracker:v1';
 const COLORS = ['#7c5cff', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899', '#84cc16', '#f97316'];
-const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const WEEKDAYS =['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const HEATMAP_WEEKS = 18;
 const TREND_WEEKS = 12;
 const TITLES = { today: 'Today', calendar: 'Calendar', stats: 'Insights', settings: 'Settings' };
@@ -496,11 +497,18 @@ function renderNotifications() {
 }
 
 function renderSwatches(selected) {
+  const isCustom = !COLORS.includes(selected) && HEX_COLOR.test(selected);
+  const custom = isCustom ? selected : '#ffffff';
   document.getElementById('swatches').innerHTML = COLORS.map((color) => `
     <label class="swatch" style="--c:${color}">
       <input type="radio" name="color" value="${color}" ${color === selected ? 'checked' : ''}>
       <span></span>
-    </label>`).join('');
+    </label>`).join('') + `
+    <label class="swatch custom ${isCustom ? 'set' : ''}" style="--c:${custom}" title="Custom color">
+      <input type="radio" name="color" value="${custom}" ${isCustom ? 'checked' : ''}>
+      <span></span>
+      <input type="color" class="color-picker" value="${custom}" aria-label="Custom color">
+    </label>`;
 }
 
 function openHabitDialog(id) {
@@ -511,6 +519,9 @@ function openHabitDialog(id) {
   form.elements.namedItem('emoji').value = habit?.emoji ?? '';
   form.elements.namedItem('type').value = habit?.type ?? 'do';
   form.elements.namedItem('goal').value = habit?.goal ?? '';
+  const startInput = form.elements.namedItem('startDate');
+  startInput.max = todayKey();
+  startInput.value = habit ? habitStart(habit) : todayKey();
   updateGoalField();
   renderSwatches(habit?.color ?? COLORS[state.data.habits.length % COLORS.length]);
   document.getElementById('delete-habit').hidden = !habit;
@@ -523,6 +534,9 @@ function updateGoalField() {
   input.max = isDo ? 7 : 3650;
   document.getElementById('goal-label').textContent = isDo ? 'Goal: days per week' : 'Goal: days in a row';
   input.placeholder = isDo ? 'Optional, e.g. 3' : 'Optional, e.g. 30';
+  document.getElementById('start-hint').textContent = isDo
+    ? 'The first day you want to track.'
+    : 'When you stopped. Every day since counts as clean unless you log a slip.';
 }
 
 function deleteHabit() {
@@ -713,6 +727,16 @@ form.addEventListener('change', (event) => {
   if (event.target.name === 'type') updateGoalField();
 });
 
+form.addEventListener('input', (event) => {
+  if (!event.target.classList.contains('color-picker')) return;
+  const swatch = event.target.closest('.swatch');
+  const radio = swatch.querySelector('input[type="radio"]');
+  swatch.style.setProperty('--c', event.target.value);
+  swatch.classList.add('set');
+  radio.value = event.target.value;
+  radio.checked = true;
+});
+
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   const fields = new FormData(form);
@@ -720,14 +744,16 @@ form.addEventListener('submit', (event) => {
     name: String(fields.get('habitName')).trim(),
     emoji: String(fields.get('emoji')).trim() || '•',
     type: fields.get('type') === 'avoid' ? 'avoid' : 'do',
-    color: fields.get('color') ?? COLORS[0],
+    color: HEX_COLOR.test(fields.get('color') ?? '') ? fields.get('color') : COLORS[0],
   };
   const goal = parseInt(fields.get('goal'), 10);
   values.goal = goal > 0 ? Math.min(goal, values.type === 'do' ? 7 : 3650) : null;
+  const startDate = String(fields.get('startDate') ?? '');
+  values.createdAt = /^\d{4}-\d{2}-\d{2}$/.test(startDate) && startDate <= todayKey() ? startDate : todayKey();
   if (!values.name) return;
   const existing = state.data.habits.find((h) => h.id === state.editingId);
   if (existing) Object.assign(existing, values);
-  else state.data.habits.push({ id: uid(), createdAt: todayKey(), ...values });
+  else state.data.habits.push({ id: uid(), ...values });
   save();
   dialog.close();
   render();
