@@ -163,6 +163,23 @@ main {
   gap: 14px;
 }
 
+.habit-card {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.reordering .habit-card {
+  transition: transform 0.2s ease;
+}
+
+.reordering .habit-card.dragging {
+  transition: none;
+  z-index: 5;
+  scale: 1.03;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+}
+
 .card {
   background: var(--surface);
   border: 1px solid var(--border);

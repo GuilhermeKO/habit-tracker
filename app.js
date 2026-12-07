@@ -6,7 +6,7 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const WEEKDAYS =['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const HEATMAP_WEEKS = 18;
 const TREND_WEEKS = 12;
-const TITLES = { today: 'Today', calendar: 'Calendar', stats: 'Insights', settings: 'Settings', habits: 'Habits' };
+const TITLES = { today: 'Check-in', calendar: 'Calendar', stats: 'Insights', settings: 'Settings', habits: 'Habits' };
 
 const longFormat = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 const shortFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
@@ -432,7 +432,7 @@ function renderHabits() {
           </button>`).join('')}
         <button class="list-row accent" data-action="new-habit">${icons.plus}<span class="grow">Add habit</span></button>
       </div>
-      <p class="footnote">Tap a habit to edit or delete it.</p>
+      <p class="footnote">Tap a habit to edit or delete it. To change the order, hold a habit on Check-in and drag it.</p>
     </section>`;
 }
 
@@ -789,6 +789,96 @@ form.addEventListener('submit', (event) => {
   save();
   dialog.close();
   render();
+});
+
+// Hold a habit card on Check-in, then drag it up or down to reorder.
+const drag = { card: null, timer: null, active: false, justEnded: false };
+
+function cancelPress() {
+  clearTimeout(drag.timer);
+  drag.card = null;
+}
+
+function startDrag() {
+  drag.active = true;
+  drag.cards = [...viewEl.querySelectorAll('.habit-card')];
+  drag.index = drag.cards.indexOf(drag.card);
+  drag.target = drag.index;
+  drag.rects = drag.cards.map((c) => c.getBoundingClientRect());
+  const next = drag.rects[drag.index + 1] ?? drag.rects[drag.index - 1];
+  const gap = drag.index + 1 < drag.rects.length ? next.top - drag.rects[drag.index].bottom : drag.rects[drag.index].top - next.bottom;
+  drag.shift = drag.rects[drag.index].height + gap;
+  drag.card.classList.add('dragging');
+  viewEl.classList.add('reordering');
+  navigator.vibrate?.(10);
+}
+
+function moveDrag(y) {
+  const dy = y - drag.startY;
+  drag.card.style.transform = `translateY(${dy}px)`;
+  const center = drag.rects[drag.index].top + drag.rects[drag.index].height / 2 + dy;
+  let target = 0;
+  drag.rects.forEach((r, i) => {
+    if (i !== drag.index && r.top + r.height / 2 < center) target++;
+  });
+  drag.target = target;
+  drag.cards.forEach((c, i) => {
+    if (i === drag.index) return;
+    let offset = 0;
+    if (drag.index < target && i > drag.index && i <= target) offset = -drag.shift;
+    if (target < drag.index && i >= target && i < drag.index) offset = drag.shift;
+    c.style.transform = offset ? `translateY(${offset}px)` : '';
+  });
+}
+
+function endDrag(commit) {
+  clearTimeout(drag.timer);
+  if (drag.active) {
+    drag.active = false;
+    drag.justEnded = true;
+    setTimeout(() => { drag.justEnded = false; }, 300);
+    viewEl.classList.remove('reordering');
+    if (commit && drag.target !== drag.index) {
+      const [habit] = state.data.habits.splice(drag.index, 1);
+      state.data.habits.splice(drag.target, 0, habit);
+      save();
+    }
+    render();
+  }
+  drag.card = null;
+}
+
+viewEl.addEventListener('pointerdown', (event) => {
+  if (state.view !== 'today' || event.button > 0 || state.data.habits.length < 2) return;
+  const card = event.target.closest('.habit-card');
+  if (!card) return;
+  drag.card = card;
+  drag.pointerId = event.pointerId;
+  drag.startX = event.clientX;
+  drag.startY = event.clientY;
+  drag.timer = setTimeout(startDrag, 450);
+});
+
+document.addEventListener('pointermove', (event) => {
+  if (!drag.card || event.pointerId !== drag.pointerId) return;
+  if (drag.active) moveDrag(event.clientY);
+  else if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 8) cancelPress();
+});
+
+document.addEventListener('pointerup', () => endDrag(true));
+document.addEventListener('pointercancel', () => endDrag(false));
+// Stop the page from scrolling while a card is being dragged (iOS needs a non-passive listener).
+document.addEventListener('touchmove', (event) => {
+  if (drag.active) event.preventDefault();
+}, { passive: false });
+// The release after a drag shouldn't also log a value or open Insights.
+document.addEventListener('click', (event) => {
+  if (!drag.justEnded) return;
+  event.stopPropagation();
+  event.preventDefault();
+}, true);
+document.addEventListener('contextmenu', (event) => {
+  if (event.target.closest('.habit-card')) event.preventDefault();
 });
 
 importInput.addEventListener('change', async () => {
