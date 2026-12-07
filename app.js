@@ -753,8 +753,9 @@ form.addEventListener('change', (event) => {
 document.addEventListener('change', (event) => {
   if (!event.target.classList.contains('date-picker')) return;
   const value = event.target.value;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > todayKey()) return;
-  state.date = value;
+  if (value === '') state.date = todayKey(); // the picker's Reset button clears the field
+  else if (/^\d{4}-\d{2}-\d{2}$/.test(value) && value <= todayKey()) state.date = value;
+  else return;
   render();
 });
 
