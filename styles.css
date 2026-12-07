@@ -358,6 +358,47 @@ main {
   text-overflow: ellipsis;
 }
 
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.name-row h3 {
+  min-width: 0;
+}
+
+.name-row h3:has(.masked) {
+  overflow: visible;
+}
+
+.eye-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: -6px 0;
+  border-radius: 50%;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.eye-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.eye-btn:active {
+  background: var(--surface-2);
+}
+
+.habit-name.masked {
+  filter: blur(6px);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .habit-meta p {
   font-size: 13px;
   color: var(--muted);

@@ -15,6 +15,8 @@ const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'num
 const icons = {
   chevronLeft: '<svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>',
   chevronRight: '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
+  eye: '<svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff: '<svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path d="m4 4 16 16"/></svg>',
   chevronDown: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
 };
@@ -111,6 +113,15 @@ function plural(n, word) {
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+// Hidden habits show a lock instead of their emoji and a blurred name, so they aren't readable at a glance.
+function habitEmoji(habit) {
+  return habit.hidden ? '🔒' : escapeHtml(habit.emoji);
+}
+
+function habitName(habit) {
+  return `<span class="habit-name${habit.hidden ? ' masked' : ''}">${escapeHtml(habit.name)}</span>`;
 }
 
 function getValue(habitId, key) {
@@ -279,10 +290,13 @@ function renderHabitCard(habit) {
   const goal = goalProgress(habit, stats);
   return `
     <article class="card habit-card" style="--c:${habit.color}">
-      <div class="habit-head" data-action="open-insights" data-id="${habit.id}" role="button" tabindex="0" aria-label="Insights for ${escapeHtml(habit.name)}">
-        <span class="emoji">${escapeHtml(habit.emoji)}</span>
+      <div class="habit-head" data-action="open-insights" data-id="${habit.id}" role="button" tabindex="0" aria-label="Insights">
+        <span class="emoji">${habitEmoji(habit)}</span>
         <div class="habit-meta">
-          <h3>${escapeHtml(habit.name)}</h3>
+          <div class="name-row">
+            <h3>${habitName(habit)}</h3>
+            <button class="eye-btn" data-action="toggle-hidden" data-id="${habit.id}" aria-label="${habit.hidden ? 'Show habit' : 'Hide habit'}">${habit.hidden ? icons.eyeOff : icons.eye}</button>
+          </div>
           <p>${sub}</p>
         </div>
         <div class="metric"><strong>${metric.n}</strong><span>${metric.label}</span></div>
@@ -374,8 +388,8 @@ function renderCalendar() {
       : `${plural(misses, 'clean day')} · ${plural(hits, 'slip')}`;
     return `
       <div class="list-row static" style="--c:${h.color}">
-        <span class="emoji">${escapeHtml(h.emoji)}</span>
-        <span class="grow">${escapeHtml(h.name)}</span>
+        <span class="emoji">${habitEmoji(h)}</span>
+        <span class="grow">${habitName(h)}</span>
         <span class="muted">${text}</span>
       </div>`;
   }).join('');
@@ -404,7 +418,7 @@ function renderHabitChips(selected) {
   return `
     <div class="chips">
       <button class="chip ${selected ? '' : 'active'}" data-action="focus-habit" data-id="all">All</button>
-      ${state.data.habits.map((h) => `<button class="chip ${selected?.id === h.id ? 'active' : ''}" data-action="focus-habit" data-id="${h.id}" style="--c:${h.color}">${escapeHtml(h.emoji)} ${escapeHtml(h.name)}</button>`).join('')}
+      ${state.data.habits.map((h) => `<button class="chip ${selected?.id === h.id ? 'active' : ''}" data-action="focus-habit" data-id="${h.id}" style="--c:${h.color}">${habitEmoji(h)} ${habitName(h)}</button>`).join('')}
     </div>`;
 }
 
@@ -425,8 +439,8 @@ function renderHabits() {
         ${habits.map((h) => `
           <button class="list-row" data-action="edit-habit" data-id="${h.id}" style="--c:${h.color}">
             <span class="dot"></span>
-            <span class="emoji">${escapeHtml(h.emoji)}</span>
-            <span class="grow">${escapeHtml(h.name)}</span>
+            <span class="emoji">${habitEmoji(h)}</span>
+            <span class="grow">${habitName(h)}</span>
             <span class="muted">${h.type === 'do' ? 'Do' : 'Avoid'}</span>
             ${icons.chevronRight}
           </button>`).join('')}
@@ -453,8 +467,8 @@ function renderStatCard(habit) {
   return `
     <article class="card stat-card" style="--c:${habit.color}">
       <header class="stat-head">
-        <span class="emoji">${escapeHtml(habit.emoji)}</span>
-        <h3>${escapeHtml(habit.name)}</h3>
+        <span class="emoji">${habitEmoji(habit)}</span>
+        <h3>${habitName(habit)}</h3>
         <span class="badge">${isDo ? 'Do' : 'Avoid'}</span>
       </header>
       ${goal ? renderGoal(goal) : ''}
@@ -674,7 +688,7 @@ const actions = {
     const before = goalProgress(habit, computeStats(habit));
     setValue(habit.id, state.date, current === value ? undefined : value);
     const after = goalProgress(habit, computeStats(habit));
-    if (after?.reached && !before?.reached) toast(`🎉 Goal reached: ${habit.name}`);
+    if (after?.reached && !before?.reached) toast(habit.hidden ? '🎉 Goal reached' : `🎉 Goal reached: ${habit.name}`);
     render();
   },
   'open-day'(el) {
@@ -698,6 +712,12 @@ const actions = {
     state.view = 'stats';
     render();
     window.scrollTo(0, 0);
+  },
+  'toggle-hidden'(el) {
+    const habit = state.data.habits.find((h) => h.id === el.dataset.id);
+    habit.hidden = !habit.hidden;
+    save();
+    render();
   },
   'focus-habit'(el) {
     state.focusHabit = el.dataset.id;
