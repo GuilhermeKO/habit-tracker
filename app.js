@@ -2,6 +2,12 @@ import { VAPID_PUBLIC_KEY } from './config.js';
 
 const STORAGE_KEY = 'habit-tracker:v1';
 const COLORS = ['#7c5cff', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899', '#84cc16', '#f97316'];
+const MILESTONES = [
+  { days: 7, text: 'One week clean. The hardest days are behind you.' },
+  { days: 30, text: 'A whole month. This is becoming who you are.' },
+  { days: 90, text: 'Three months. That is real, lasting change.' },
+  { days: 365, text: 'One full year. Take a moment to be proud of this.' },
+];
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const WEEKDAYS =['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const HEATMAP_WEEKS = 18;
@@ -15,6 +21,7 @@ const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'num
 const icons = {
   chevronLeft: '<svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>',
   chevronRight: '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
+  note: '<svg viewBox="0 0 24 24"><path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-7l-4.5 3.5V16.5H5A1.5 1.5 0 0 1 3.5 15V6A1.5 1.5 0 0 1 5 4.5z"/></svg>',
   eye: '<svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   eyeOff: '<svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path d="m4 4 16 16"/></svg>',
   chevronDown: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
@@ -39,13 +46,16 @@ const dialog = document.getElementById('habit-dialog');
 const form = document.getElementById('habit-form');
 const toastEl = document.getElementById('toast');
 const importInput = document.getElementById('import-input');
+const noteDialog = document.getElementById('note-dialog');
+const noteForm = document.getElementById('note-form');
+const milestoneDialog = document.getElementById('milestone-dialog');
 
 function uid() {
   return crypto.randomUUID().slice(0, 8);
 }
 
 function defaultData() {
-  return { version: 1, habits: [], entries: {} };
+  return { version: 1, habits: [], entries: {}, notes: {} };
 }
 
 function normalize(data) {
@@ -53,6 +63,7 @@ function normalize(data) {
     version: 1,
     habits: Array.isArray(data?.habits) ? data.habits : [],
     entries: data?.entries && typeof data.entries === 'object' ? data.entries : {},
+    notes: data?.notes && typeof data.notes === 'object' ? data.notes : {},
   };
 }
 
@@ -137,6 +148,28 @@ function setValue(habitId, key, value) {
   save();
 }
 
+function getNote(habitId, key) {
+  return state.data.notes[key]?.[habitId] ?? '';
+}
+
+function setNote(habitId, key, text) {
+  const day = state.data.notes[key] ?? {};
+  if (text) day[habitId] = text;
+  else delete day[habitId];
+  if (Object.keys(day).length) state.data.notes[key] = day;
+  else delete state.data.notes[key];
+  save();
+}
+
+function recentNotes(habit, limit) {
+  return Object.keys(state.data.notes)
+    .filter((key) => state.data.notes[key][habit.id])
+    .sort()
+    .reverse()
+    .slice(0, limit)
+    .map((key) => ({ key, text: state.data.notes[key][habit.id], value: getValue(habit.id, key) }));
+}
+
 function habitStart(habit) {
   let start = habit.createdAt ?? todayKey();
   for (const key of Object.keys(state.data.entries)) {
@@ -162,12 +195,14 @@ function computeStats(habit) {
     if (habit.goal && run === habit.goal) goalsReached++;
   }
 
+  const lastCounted = counted.at(-1)?.key;
   const recent = counted.slice(-30);
   const monday = mondayOf(today);
   return {
     start,
     days,
     current: run,
+    streakStart: run && lastCounted ? addDays(lastCounted, 1 - run) : null,
     best,
     goalsReached,
     hits: days.filter((d) => d.value === true).length,
@@ -226,6 +261,40 @@ function render() {
   document.getElementById('manage-btn').hidden = state.view !== 'today' || !state.data.habits.length;
   const renderers = { today: renderToday, calendar: renderCalendar, stats: renderStats, settings: renderSettings, habits: renderHabits };
   viewEl.innerHTML = renderers[state.view]();
+  if (state.view === 'today') setTimeout(showNextMilestone, 500);
+}
+
+// Celebrate an avoid habit's streak the first time it reaches 7, 30, 90 or 365 days.
+function pendingMilestone() {
+  for (const habit of state.data.habits) {
+    if (habit.type !== 'avoid') continue;
+    const { current, streakStart } = computeStats(habit);
+    const reached = MILESTONES.filter((m) => current >= m.days).at(-1);
+    if (!reached) continue;
+    const seen = habit.milestone;
+    if (seen?.since === streakStart && seen.days >= reached.days) continue;
+    return { habit, milestone: reached, since: streakStart };
+  }
+  return null;
+}
+
+function showNextMilestone() {
+  if (state.view !== 'today' || document.querySelector('dialog[open]') || drag.active) return;
+  const next = pendingMilestone();
+  if (!next) return;
+  const { habit, milestone, since } = next;
+  habit.milestone = { days: milestone.days, since };
+  save();
+  document.getElementById('milestone-title').textContent = `${milestone.days} days clean`;
+  document.getElementById('milestone-text').textContent = habit.hidden ? milestone.text : `${habit.name}. ${milestone.text}`;
+  const burst = document.getElementById('burst');
+  burst.innerHTML = Array.from({ length: 28 }, (_, i) => {
+    const angle = (i / 28) * Math.PI * 2 + Math.random() * 0.3;
+    const dist = 110 + Math.random() * 90;
+    const color = i % 3 ? habit.color : COLORS[i % COLORS.length];
+    return `<i style="--x:${Math.cos(angle) * dist}px;--y:${Math.sin(angle) * dist}px;--r:${Math.random() * 540}deg;--d:${Math.random() * 0.15}s;background:${color}"></i>`;
+  }).join('');
+  milestoneDialog.showModal();
 }
 
 function emptyState() {
@@ -308,7 +377,32 @@ function renderHabitCard(habit) {
             ${o.label}
           </button>`).join('')}
       </div>
+      ${renderNoteButton(habit, getNote(habit.id, state.date))}
     </article>`;
+}
+
+function renderNoteButton(habit, note) {
+  if (!note) return `<button class="note-add" data-action="edit-note" data-id="${habit.id}">${icons.note}<span>Add note</span></button>`;
+  return `
+    <button class="note-row" data-action="edit-note" data-id="${habit.id}">
+      ${icons.note}
+      <span class="${habit.hidden ? 'masked' : ''}">${escapeHtml(note)}</span>
+    </button>`;
+}
+
+function renderNotes(habit) {
+  const notes = recentNotes(habit, 5);
+  if (!notes.length) return '';
+  const labels = habit.type === 'do' ? { true: 'Done', false: 'Skipped' } : { true: 'Slipped', false: 'Clean' };
+  return `
+    <h4>Recent notes</h4>
+    <div class="notes">
+      ${notes.map((n) => `
+        <button class="note-item" data-action="open-day" data-date="${n.key}">
+          <span class="note-date">${shortFormat.format(fromKey(n.key))}${n.value === undefined ? '' : ` · ${labels[n.value]}`}</span>
+          <span class="${habit.hidden ? 'masked' : ''}">${escapeHtml(n.text)}</span>
+        </button>`).join('')}
+    </div>`;
 }
 
 function renderHeatmap(habit, start) {
@@ -464,6 +558,8 @@ function renderStatCard(habit) {
       ? [`${weekly.values.filter((v) => v >= habit.goal).length}/${TREND_WEEKS}`, 'Weeks on goal']
       : [s.goalsReached, `Times the ${habit.goal}-day goal was reached`]);
   }
+  const next = isDo ? null : MILESTONES.find((m) => m.days > s.current);
+  if (next) kpis.push([next.days - s.current, `Days to the ${next.days}-day milestone`]);
   return `
     <article class="card stat-card" style="--c:${habit.color}">
       <header class="stat-head">
@@ -486,6 +582,7 @@ function renderStatCard(habit) {
       ${renderBars(weekly.values, weekly.labels, tone, true, isDo ? habit.goal : null)}
       <h4>${isDo ? 'By weekday' : 'Slips by weekday'}</h4>
       ${renderBars(weekdaySeries(s.days), WEEKDAYS, tone)}
+      ${renderNotes(habit)}
     </article>`;
 }
 
@@ -578,6 +675,10 @@ function deleteHabit() {
     delete day[habit.id];
     if (!Object.keys(day).length) delete state.data.entries[key];
   }
+  for (const [key, day] of Object.entries(state.data.notes)) {
+    delete day[habit.id];
+    if (!Object.keys(day).length) delete state.data.notes[key];
+  }
   save();
   dialog.close();
   render();
@@ -622,11 +723,14 @@ function csvCell(value) {
 
 function toCsv() {
   const habits = new Map(state.data.habits.map((h) => [h.id, h]));
-  const rows = [['date', 'weekday', 'habit', 'type', 'happened']];
-  for (const key of Object.keys(state.data.entries).sort()) {
-    for (const [id, value] of Object.entries(state.data.entries[key])) {
+  const rows = [['date', 'weekday', 'habit', 'type', 'happened', 'note']];
+  const keys = [...new Set([...Object.keys(state.data.entries), ...Object.keys(state.data.notes)])].sort();
+  for (const key of keys) {
+    const ids = new Set([...Object.keys(state.data.entries[key] ?? {}), ...Object.keys(state.data.notes[key] ?? {})]);
+    for (const id of ids) {
       const habit = habits.get(id);
-      if (habit) rows.push([key, weekdayIndex(key) + 1, habit.name, habit.type, value ? 1 : 0]);
+      const value = getValue(id, key);
+      if (habit) rows.push([key, weekdayIndex(key) + 1, habit.name, habit.type, value === undefined ? '' : value ? 1 : 0, getNote(id, key)]);
     }
   }
   return rows.map((row) => row.map(csvCell).join(',')).join('\n');
@@ -713,6 +817,26 @@ const actions = {
     render();
     window.scrollTo(0, 0);
   },
+  'edit-note'(el) {
+    const habit = state.data.habits.find((h) => h.id === el.dataset.id);
+    const note = getNote(habit.id, state.date);
+    state.noteHabit = habit.id;
+    document.getElementById('note-context').textContent = `${habit.hidden ? 'Hidden habit' : habit.name} · ${longFormat.format(fromKey(state.date))}`;
+    noteForm.elements.namedItem('note').value = note;
+    document.getElementById('delete-note').hidden = !note;
+    noteDialog.showModal();
+  },
+  'close-note'() {
+    noteDialog.close();
+  },
+  'delete-note'() {
+    setNote(state.noteHabit, state.date, '');
+    noteDialog.close();
+    render();
+  },
+  'close-milestone'() {
+    milestoneDialog.close();
+  },
   'toggle-hidden'(el) {
     const habit = state.data.habits.find((h) => h.id === el.dataset.id);
     habit.hidden = !habit.hidden;
@@ -762,9 +886,21 @@ document.addEventListener('click', (event) => {
   actions[el.dataset.action]?.(el);
 });
 
-dialog.addEventListener('click', (event) => {
-  if (event.target === dialog) dialog.close();
+for (const el of [dialog, noteDialog, milestoneDialog]) {
+  el.addEventListener('click', (event) => {
+    if (event.target === el) el.close();
+  });
+}
+
+noteForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const text = String(new FormData(noteForm).get('note') ?? '').trim().slice(0, 280);
+  setNote(state.noteHabit, state.date, text);
+  noteDialog.close();
+  render();
 });
+
+milestoneDialog.addEventListener('close', () => setTimeout(showNextMilestone, 300));
 
 form.addEventListener('change', (event) => {
   if (event.target.name === 'type') updateGoalField();

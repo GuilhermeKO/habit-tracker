@@ -89,6 +89,34 @@
     </form>
   </dialog>
 
+  <dialog id="note-dialog">
+    <form id="note-form">
+      <div class="sheet-handle"></div>
+      <div>
+        <h2>Note</h2>
+        <p class="muted" id="note-context"></p>
+      </div>
+      <label class="field">
+        <span>What happened?</span>
+        <textarea name="note" rows="4" maxlength="280" placeholder="Optional, e.g. what triggered it or what helped"></textarea>
+      </label>
+      <div class="dialog-actions">
+        <button type="button" class="btn danger" data-action="delete-note" id="delete-note">Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" data-action="close-note">Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="milestone-dialog" class="celebrate">
+    <div class="burst" id="burst"></div>
+    <div class="celebrate-emoji">🏆</div>
+    <h2 id="milestone-title"></h2>
+    <p class="muted" id="milestone-text"></p>
+    <button class="btn primary" data-action="close-milestone">Keep going</button>
+  </dialog>
+
   <input type="file" id="import-input" accept="application/json,.json" hidden>
   <div id="toast" role="status"></div>
 

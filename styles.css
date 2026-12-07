@@ -393,7 +393,64 @@ main {
   background: var(--surface-2);
 }
 
-.habit-name.masked {
+.note-add,
+.note-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: left;
+}
+
+.note-add {
+  width: auto;
+  padding: 2px 0;
+}
+
+.note-row {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note-add svg,
+.note-row svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--muted);
+}
+
+.notes {
+  display: grid;
+  gap: 8px;
+}
+
+.note-item {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  text-align: left;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note-date {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.masked {
   filter: blur(6px);
   user-select: none;
   -webkit-user-select: none;
@@ -793,6 +850,82 @@ dialog::backdrop {
   -webkit-backdrop-filter: blur(2px);
 }
 
+dialog.celebrate {
+  margin: auto;
+  width: calc(100% - 48px);
+  max-width: 340px;
+  border-radius: 28px;
+  padding: 32px 24px 24px;
+  text-align: center;
+  overflow: visible;
+}
+
+dialog.celebrate[open] {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  animation: pop-in 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+dialog.celebrate h2 {
+  font-size: 26px;
+  font-weight: 800;
+}
+
+dialog.celebrate .btn {
+  width: 100%;
+  margin-top: 10px;
+}
+
+.celebrate-emoji {
+  font-size: 64px;
+  line-height: 1;
+  animation: wobble 1.2s ease-in-out 0.3s;
+}
+
+.burst {
+  position: absolute;
+  left: 50%;
+  top: 64px;
+  pointer-events: none;
+}
+
+.burst i {
+  position: absolute;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: confetti 1.3s cubic-bezier(0.1, 0.7, 0.3, 1) var(--d) forwards;
+}
+
+@keyframes pop-in {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+@keyframes wobble {
+  25% { transform: rotate(-12deg) scale(1.1); }
+  50% { transform: rotate(10deg) scale(1.1); }
+  75% { transform: rotate(-6deg); }
+}
+
+@keyframes confetti {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--x), calc(var(--y) + 60px)) rotate(var(--r));
+  }
+}
+
 @keyframes sheet-up {
   from {
     transform: translateY(100%);
@@ -859,6 +992,22 @@ dialog h2 {
 
 .field input[type="date"]::-webkit-date-and-time-value {
   text-align: left;
+}
+
+.field textarea {
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  outline: none;
+  resize: none;
+}
+
+.field textarea:focus {
+  border-color: var(--accent);
 }
 
 .field input:focus {
