@@ -15,6 +15,7 @@ const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'num
 const icons = {
   chevronLeft: '<svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>',
   chevronRight: '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>',
+  chevronDown: '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
 };
 
@@ -246,10 +247,11 @@ function renderToday() {
   return `
     <section class="day-nav">
       <button class="icon-btn" data-action="prev-day" aria-label="Previous day">${icons.chevronLeft}</button>
-      <div class="day-info">
-        <strong>${dayLabel(state.date)}</strong>
+      <label class="day-info day-picker">
+        <strong>${dayLabel(state.date)} ${icons.chevronDown}</strong>
         <span>${longFormat.format(fromKey(state.date))}</span>
-      </div>
+        <input type="date" class="date-picker" value="${state.date}" max="${todayKey()}" aria-label="Pick a day">
+      </label>
       <button class="icon-btn" data-action="next-day" aria-label="Next day" ${isToday ? 'disabled' : ''}>${icons.chevronRight}</button>
     </section>
     <section class="progress-card ${complete ? 'complete' : ''}">
@@ -277,7 +279,7 @@ function renderHabitCard(habit) {
   const goal = goalProgress(habit, stats);
   return `
     <article class="card habit-card" style="--c:${habit.color}">
-      <div class="habit-head">
+      <div class="habit-head" data-action="open-insights" data-id="${habit.id}" role="button" tabindex="0" aria-label="Insights for ${escapeHtml(habit.name)}">
         <span class="emoji">${escapeHtml(habit.emoji)}</span>
         <div class="habit-meta">
           <h3>${escapeHtml(habit.name)}</h3>
@@ -691,6 +693,12 @@ const actions = {
       render();
     }
   },
+  'open-insights'(el) {
+    state.focusHabit = el.dataset.id;
+    state.view = 'stats';
+    render();
+    window.scrollTo(0, 0);
+  },
   'focus-habit'(el) {
     state.focusHabit = el.dataset.id;
     render();
@@ -740,6 +748,14 @@ dialog.addEventListener('click', (event) => {
 
 form.addEventListener('change', (event) => {
   if (event.target.name === 'type') updateGoalField();
+});
+
+document.addEventListener('change', (event) => {
+  if (!event.target.classList.contains('date-picker')) return;
+  const value = event.target.value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value > todayKey()) return;
+  state.date = value;
+  render();
 });
 
 form.addEventListener('input', (event) => {
