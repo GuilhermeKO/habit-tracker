@@ -6,7 +6,7 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const WEEKDAYS =['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const HEATMAP_WEEKS = 18;
 const TREND_WEEKS = 12;
-const TITLES = { today: 'Today', calendar: 'Calendar', stats: 'Insights', settings: 'Settings' };
+const TITLES = { today: 'Today', calendar: 'Calendar', stats: 'Insights', settings: 'Settings', habits: 'Habits' };
 
 const longFormat = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 const shortFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
@@ -24,7 +24,7 @@ const state = {
   today: todayKey(),
   date: todayKey(),
   month: todayKey().slice(0, 7),
-  calendarHabit: 'all',
+  focusHabit: 'all',
   editingId: null,
   subscription: null,
 };
@@ -210,7 +210,9 @@ function shiftMonth(month, n) {
 function render() {
   titleEl.textContent = TITLES[state.view];
   document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.view === state.view));
-  const renderers = { today: renderToday, calendar: renderCalendar, stats: renderStats, settings: renderSettings };
+  document.getElementById('back-btn').hidden = state.view !== 'habits';
+  document.getElementById('manage-btn').hidden = state.view !== 'today' || !state.data.habits.length;
+  const renderers = { today: renderToday, calendar: renderCalendar, stats: renderStats, settings: renderSettings, habits: renderHabits };
   viewEl.innerHTML = renderers[state.view]();
 }
 
@@ -333,7 +335,7 @@ function renderBars(values, labels, tone, highlightLast = false, goal = null) {
 function renderCalendar() {
   const habits = state.data.habits;
   if (!habits.length) return emptyState();
-  const selected = habits.find((h) => h.id === state.calendarHabit);
+  const selected = habits.find((h) => h.id === state.focusHabit);
   const shown = selected ? [selected] : habits;
   const starts = new Map(shown.map((h) => [h.id, habitStart(h)]));
   const today = todayKey();
@@ -377,10 +379,7 @@ function renderCalendar() {
   }).join('');
 
   return `
-    <div class="chips">
-      <button class="chip ${selected ? '' : 'active'}" data-action="calendar-habit" data-id="all">All</button>
-      ${habits.map((h) => `<button class="chip ${selected?.id === h.id ? 'active' : ''}" data-action="calendar-habit" data-id="${h.id}" style="--c:${h.color}">${escapeHtml(h.emoji)} ${escapeHtml(h.name)}</button>`).join('')}
-    </div>
+    ${renderHabitChips(selected)}
     <section class="card calendar">
       <div class="day-nav">
         <button class="icon-btn" data-action="prev-month" aria-label="Previous month">${icons.chevronLeft}</button>
@@ -399,9 +398,40 @@ function renderCalendar() {
     </section>`;
 }
 
+function renderHabitChips(selected) {
+  return `
+    <div class="chips">
+      <button class="chip ${selected ? '' : 'active'}" data-action="focus-habit" data-id="all">All</button>
+      ${state.data.habits.map((h) => `<button class="chip ${selected?.id === h.id ? 'active' : ''}" data-action="focus-habit" data-id="${h.id}" style="--c:${h.color}">${escapeHtml(h.emoji)} ${escapeHtml(h.name)}</button>`).join('')}
+    </div>`;
+}
+
 function renderStats() {
-  if (!state.data.habits.length) return emptyState();
-  return `<section class="cards">${state.data.habits.map(renderStatCard).join('')}</section>`;
+  const habits = state.data.habits;
+  if (!habits.length) return emptyState();
+  const selected = habits.find((h) => h.id === state.focusHabit);
+  return `
+    ${renderHabitChips(selected)}
+    <section class="cards">${(selected ? [selected] : habits).map(renderStatCard).join('')}</section>`;
+}
+
+function renderHabits() {
+  const habits = state.data.habits;
+  return `
+    <section class="group">
+      <div class="panel list">
+        ${habits.map((h) => `
+          <button class="list-row" data-action="edit-habit" data-id="${h.id}" style="--c:${h.color}">
+            <span class="dot"></span>
+            <span class="emoji">${escapeHtml(h.emoji)}</span>
+            <span class="grow">${escapeHtml(h.name)}</span>
+            <span class="muted">${h.type === 'do' ? 'Do' : 'Avoid'}</span>
+            ${icons.chevronRight}
+          </button>`).join('')}
+        <button class="list-row accent" data-action="new-habit">${icons.plus}<span class="grow">Add habit</span></button>
+      </div>
+      <p class="footnote">Tap a habit to edit or delete it.</p>
+    </section>`;
 }
 
 function renderStatCard(habit) {
@@ -444,22 +474,7 @@ function renderStatCard(habit) {
 }
 
 function renderSettings() {
-  const habits = state.data.habits;
   return `
-    <section class="group">
-      <h2>Habits</h2>
-      <div class="panel list">
-        ${habits.map((h) => `
-          <button class="list-row" data-action="edit-habit" data-id="${h.id}" style="--c:${h.color}">
-            <span class="dot"></span>
-            <span class="emoji">${escapeHtml(h.emoji)}</span>
-            <span class="grow">${escapeHtml(h.name)}</span>
-            <span class="muted">${h.type === 'do' ? 'Do' : 'Avoid'}</span>
-            ${icons.chevronRight}
-          </button>`).join('')}
-        <button class="list-row accent" data-action="new-habit">${icons.plus}<span class="grow">Add habit</span></button>
-      </div>
-    </section>
     ${renderNotifications()}
     <section class="group">
       <h2>Data</h2>
@@ -482,12 +497,12 @@ function renderNotifications() {
       : '<p class="muted">In Safari, tap Share → Add to Home Screen, then open the app from its icon to turn on reminders.</p>';
   } else if (state.subscription) {
     body = `
-      <p class="muted">Reminders are on. Save this as the <code>PUSH_SUBSCRIPTION</code> secret in the GitHub repo.</p>
-      <textarea readonly rows="4" class="code">${escapeHtml(state.subscription)}</textarea>
+      <p class="muted">Reminders are on.</p>
       <div class="row">
-        <button class="btn" data-action="copy-subscription">Copy</button>
-        <button class="btn ghost" data-action="test-notification">Send test</button>
-      </div>`;
+        <button class="btn" data-action="test-notification">Send test</button>
+        <button class="btn ghost" data-action="copy-subscription">Copy subscription</button>
+      </div>
+      <p class="hint">Only needed to set the <code>PUSH_SUBSCRIPTION</code> secret on GitHub again.</p>`;
   } else {
     body = `
       <p class="muted">Get a daily nudge to check in.</p>
@@ -676,8 +691,8 @@ const actions = {
       render();
     }
   },
-  'calendar-habit'(el) {
-    state.calendarHabit = el.dataset.id;
+  'focus-habit'(el) {
+    state.focusHabit = el.dataset.id;
     render();
   },
   'new-habit'() {

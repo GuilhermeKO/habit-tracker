@@ -76,10 +76,40 @@ code {
   background: linear-gradient(var(--bg) 70%, rgba(11, 11, 16, 0));
 }
 
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .topbar h1 {
+  flex: 1;
+  min-width: 0;
   font-size: 34px;
   font-weight: 800;
   letter-spacing: -0.02em;
+}
+
+.top-action {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 14px 8px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.top-action svg {
+  width: 18px;
+  height: 18px;
+}
+
+.top-action:active {
+  transform: scale(0.96);
 }
 
 main {
@@ -593,18 +623,6 @@ main {
   gap: 8px;
 }
 
-.code {
-  width: 100%;
-  resize: none;
-  font-family: ui-monospace, "SF Mono", Menlo, monospace;
-  font-size: 12px;
-  color: var(--muted);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 10px;
-}
-
 .btn {
   height: 44px;
   padding: 0 18px;
@@ -1046,4 +1064,8 @@ dialog h2 {
 .calendar .footnote {
   margin-top: 12px;
   text-align: center;
+}
+
+[hidden] {
+  display: none !important;
 }
