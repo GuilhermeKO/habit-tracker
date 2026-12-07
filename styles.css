@@ -488,7 +488,8 @@ main {
 }
 
 .cell.slip {
-  background: var(--bad);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--bad);
 }
 
 .cell.future {
@@ -1066,8 +1067,13 @@ dialog h2 {
 }
 
 .cal-day.single.slip {
-  background: var(--bad);
-  color: #fff;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 2px var(--bad);
+  color: var(--bad);
+}
+
+.cal-day.single.slip.today {
+  box-shadow: inset 0 0 0 2px var(--bad), 0 0 0 2px rgba(255, 255, 255, 0.7);
 }
 
 .cal-dots {
@@ -1095,7 +1101,8 @@ dialog h2 {
 }
 
 .cal-dot.slip {
-  background: var(--bad);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--bad);
 }
 
 .list-row.static:active {
