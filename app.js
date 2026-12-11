@@ -12,8 +12,11 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const WEEKDAYS =['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const HEATMAP_WEEKS = 18;
 const TREND_WEEKS = 12;
-const TITLES = { today: 'Check-in', calendar: 'Calendar', stats: 'Insights', settings: 'Settings', habits: 'Habits' };
+const TITLES = { today: 'Check-in', calendar: 'Calendar', stats: 'Insights', settings: 'Settings', habits: 'Habits', report: 'Report' };
 
+const fullFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const monthShortFormat = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric' });
+const REPORT_MONTHS = 12;
 const longFormat = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 const shortFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 const monthFormat = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
@@ -257,9 +260,11 @@ function shiftMonth(month, n) {
 function render() {
   titleEl.textContent = TITLES[state.view];
   document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.view === state.view));
-  document.getElementById('back-btn').hidden = state.view !== 'habits';
+  const backBtn = document.getElementById('back-btn');
+  backBtn.hidden = state.view !== 'habits' && state.view !== 'report';
+  backBtn.dataset.view = state.view === 'report' ? 'settings' : 'today';
   document.getElementById('manage-btn').hidden = state.view !== 'today' || !state.data.habits.length;
-  const renderers = { today: renderToday, calendar: renderCalendar, stats: renderStats, settings: renderSettings, habits: renderHabits };
+  const renderers = { today: renderToday, calendar: renderCalendar, stats: renderStats, settings: renderSettings, habits: renderHabits, report: renderReport };
   viewEl.innerHTML = renderers[state.view]();
   if (state.view === 'today') setTimeout(showNextMilestone, 500);
 }
@@ -592,12 +597,149 @@ function renderSettings() {
     <section class="group">
       <h2>Data</h2>
       <div class="panel list">
+        <button class="list-row" data-action="nav" data-view="report"><span class="grow">Report (PDF)</span>${icons.chevronRight}</button>
         <button class="list-row" data-action="export-csv"><span class="grow">Export CSV</span>${icons.chevronRight}</button>
         <button class="list-row" data-action="export-json"><span class="grow">Back up (JSON)</span>${icons.chevronRight}</button>
         <button class="list-row" data-action="import-json"><span class="grow">Restore from backup</span>${icons.chevronRight}</button>
       </div>
       <p class="footnote">Your data lives only on this device. Back it up from time to time.</p>
     </section>`;
+}
+
+// A printable report: a summary of every habit, then one page per habit. Saved as a PDF through the system print sheet.
+function renderReport() {
+  const habits = state.data.habits;
+  if (!habits.length) return emptyState();
+  const today = todayKey();
+  const showHidden = state.reportShowHidden;
+  const anyHidden = habits.some((h) => h.hidden);
+  const items = habits.map((habit) => ({ habit, s: computeStats(habit), masked: habit.hidden && !showHidden }));
+  const since = items.map((i) => i.s.start).sort()[0];
+
+  return `
+    <div class="report-toolbar no-print">
+      <button class="btn primary" data-action="print-report">Save as PDF</button>
+      ${anyHidden ? `<label class="check"><input type="checkbox" data-action="report-hidden" ${showHidden ? 'checked' : ''}><span>Show names of hidden habits</span></label>` : ''}
+      <p class="footnote">On the print screen, tap Share to save the PDF to Files or send it.</p>
+    </div>
+    <article class="paper">
+      <header class="paper-head">
+        <h1>Habits report</h1>
+        <p>${fullFormat.format(fromKey(today))} · since ${fullFormat.format(fromKey(since))} · ${plural(habits.length, 'habit')}</p>
+      </header>
+      <section>
+        <h2>Summary</h2>
+        <table class="r-table">
+          <thead><tr><th>Habit</th><th>Since</th><th>Current streak</th><th>Best streak</th><th>Last 30 days</th><th>All time</th></tr></thead>
+          <tbody>
+            ${items.map(({ habit, s, masked }) => `
+              <tr style="--c:${habit.color}">
+                <td><span class="r-dot"></span>${reportLabel(habit, masked)} <span class="r-type">${habit.type === 'do' ? 'Do' : 'Avoid'}</span></td>
+                <td>${shortFormat.format(fromKey(s.start))}</td>
+                <td>${plural(s.current, 'day')}</td>
+                <td>${plural(s.best, 'day')}</td>
+                <td>${s.rate === null ? '–' : `${s.rate}%`}</td>
+                <td>${allTimeRate(habit, s)}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+        <p class="r-note">Percentages are the share of days done (Do habits) or clean (Avoid habits). Today only counts once it is logged.</p>
+      </section>
+      ${items.map(renderReportHabit).join('')}
+    </article>`;
+}
+
+function reportLabel(habit, masked) {
+  return masked ? '🔒 Hidden habit' : `${escapeHtml(habit.emoji)} ${escapeHtml(habit.name)}`;
+}
+
+function allTimeRate(habit, s) {
+  const counted = s.days.at(-1)?.value === undefined ? s.days.slice(0, -1) : s.days;
+  if (!counted.length) return '–';
+  const good = counted.filter((d) => (habit.type === 'do' ? d.value === true : d.value !== true)).length;
+  return `${Math.round((good / counted.length) * 100)}%`;
+}
+
+function renderReportHabit({ habit, s, masked }) {
+  const isDo = habit.type === 'do';
+  const tracked = s.days.length;
+  const slips = s.days.filter((d) => d.value === true).length;
+  const kpis = isDo
+    ? [
+      [plural(s.hits, 'day'), 'Done in total'],
+      [(s.hits / Math.max(tracked / 7, 1)).toFixed(1), 'Per week on average'],
+      [plural(s.current, 'day'), 'Current streak'],
+      [plural(s.best, 'day'), 'Best streak'],
+      [s.rate === null ? '–' : `${s.rate}%`, 'Done, last 30 days'],
+      [allTimeRate(habit, s), 'Done, all time'],
+    ]
+    : [
+      [plural(s.current, 'day'), 'Current streak'],
+      [plural(s.best, 'day'), 'Best streak'],
+      [plural(slips, 'slip'), 'Slips in total'],
+      [s.rate === null ? '–' : `${s.rate}%`, 'Clean, last 30 days'],
+      [allTimeRate(habit, s), 'Clean, all time'],
+      [plural(tracked, 'day'), 'Tracked'],
+    ];
+  if (habit.goal) {
+    kpis.push(isDo
+      ? [`${habit.goal} days a week`, 'Goal']
+      : [`${habit.goal} days in a row`, `Goal · reached ${s.goalsReached}×`]);
+  }
+  const weekdays = weekdaySeries(s.days);
+  const maxWeekday = Math.max(...weekdays, 1);
+  const notes = masked ? [] : recentNotes(habit, Infinity);
+  const labels = isDo ? { true: 'Done', false: 'Skipped' } : { true: 'Slipped', false: 'Clean' };
+  return `
+    <section class="r-habit" style="--c:${habit.color}">
+      <header class="r-habit-head">
+        <h2>${reportLabel(habit, masked)}</h2>
+        <span class="r-type">${isDo ? 'Do' : 'Avoid'}</span>
+      </header>
+      <p class="r-sub">Tracking since ${fullFormat.format(fromKey(s.start))} · ${plural(tracked, 'day')}</p>
+      <div class="r-kpis">
+        ${kpis.map(([n, label]) => `<div><strong>${n}</strong><span>${label}</span></div>`).join('')}
+      </div>
+      <h3>Month by month</h3>
+      <div class="r-months">${reportMonths(habit, s.start)}</div>
+      <div class="r-legend">
+        <span><i class="r-cell hit"></i>${isDo ? 'Done' : 'Clean'}</span>
+        <span><i class="r-cell ${isDo ? 'miss' : 'slip'}"></i>${isDo ? 'Skipped' : 'Slipped'}</span>
+        <span><i class="r-cell blank"></i>Not logged${isDo ? '' : ' (counts as clean)'}</span>
+      </div>
+      <h3>${isDo ? 'Done by weekday' : 'Slips by weekday'}</h3>
+      <div class="r-weekdays">
+        ${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => `
+          <div class="r-wd"><span>${d}</span><i style="width:${(weekdays[i] / maxWeekday) * 100}%"></i><b>${weekdays[i]}</b></div>`).join('')}
+      </div>
+      ${notes.length ? `
+        <h3>Notes</h3>
+        <ul class="r-notes">
+          ${notes.map((n) => `<li><span>${fullFormat.format(fromKey(n.key))}${n.value === undefined ? '' : ` · ${labels[n.value]}`}</span>${escapeHtml(n.text)}</li>`).join('')}
+        </ul>` : ''}
+    </section>`;
+}
+
+function reportMonths(habit, start) {
+  const today = todayKey();
+  let month = start.slice(0, 7);
+  const last = today.slice(0, 7);
+  const months = [];
+  while (month <= last) {
+    months.push(month);
+    month = shiftMonth(month, 1);
+  }
+  return months.slice(-REPORT_MONTHS).map((m) => {
+    const first = `${m}-01`;
+    const [y, mm] = m.split('-').map(Number);
+    const count = new Date(y, mm, 0).getDate();
+    let cells = '<i class="r-cell out"></i>'.repeat(weekdayIndex(first));
+    for (let d = 0; d < count; d++) {
+      const key = addDays(first, d);
+      cells += key < start || key > today ? '<i class="r-cell out"></i>' : `<i class="r-cell ${cellStatus(habit, key, start)}"></i>`;
+    }
+    return `<div class="r-month"><span>${monthShortFormat.format(fromKey(first))}</span><div class="r-grid">${cells}</div></div>`;
+  }).join('');
 }
 
 function renderNotifications() {
@@ -868,6 +1010,13 @@ const actions = {
   },
   'test-notification'() {
     testNotification();
+  },
+  'print-report'() {
+    window.print();
+  },
+  'report-hidden'(el) {
+    state.reportShowHidden = el.checked;
+    render();
   },
   'export-csv'() {
     shareFile(`habits-${todayKey()}.csv`, 'text/csv', toCsv());
